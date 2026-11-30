@@ -1,0 +1,1 @@
+"""Modul web FastAPI."""

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUI-Scan — Inteligență Corporativă &amp; Due Diligence România</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">RO</span>
+        <div>
+          <h1>CUI-Scan</h1>
+          <p class="subtitle">ANAF v9 · ONRC/RECOM · BPI &amp; ECRIS · Bilanț &amp; Scor Altman Z’</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div id="onrcPill" class="status-pill muted" title="Stare index local ONRC (data.gov.ro)">
+          <span class="dot"></span>
+          <span id="onrcPillText">ONRC: verificare...</span>
+        </div>
+        <button id="btnOpenSync" class="btn btn-secondary" type="button">Sincronizare ONRC / BPI</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="search-panel card">
+      <form id="scanForm" class="search-form">
+        <div class="input-group">
+          <label for="cuiInput" class="sr-only">CUI firmă</label>
+          <input
+            id="cuiInput"
+            type="text"
+            placeholder="Introduceți CUI / CIF (ex: 14399840, RO4266456, 1590082)"
+            autocomplete="off"
+            required
+          />
+          <button id="btnScan" class="btn btn-primary" type="submit">Scanează firmă</button>
+        </div>
+        <div class="quick-examples">
+          <span>Exemple rapide:</span>
+          <button type="button" class="chip" data-cui="14399840">14399840 (Dante International / eMAG)</button>
+          <button type="button" class="chip" data-cui="1590082">1590082 (OMV Petrom)</button>
+          <button type="button" class="chip" data-cui="13548146">13548146 (Dedeman)</button>
+        </div>
+      </form>
+      <div id="scanError" class="inline-error hidden"></div>
+    </section>
+
+    <section id="loadingState" class="loading-state card hidden">
+      <div class="spinner"></div>
+      <div>
+        <strong>Interogare surse oficiale în paralel...</strong>
+        <p>ANAF v9, ANAF Bilanț (istoric multi-anual), index ONRC/RECOM, BPI și portal.just.ro (ECRIS).</p>
+      </div>
+    </section>
+
+    <div id="reportRoot" class="hidden">
+      <!-- 1. Alerta Insolventa & Faliment -->
+      <section id="insolvencyBanner" class="alert-banner"></section>
+
+      <!-- 2. Sumar Executiv -->
+      <section class="card company-header">
+        <div class="company-title-row">
+          <div>
+            <div class="eyebrow">PROFIL INTEGRAT COMPANIE</div>
+            <h2 id="compName">—</h2>
+            <div class="meta-chips" id="compMeta"></div>
+          </div>
+          <div class="altman-hero" id="altmanHero">
+            <div class="altman-label">Scor Altman Z’</div>
+            <div class="altman-score" id="altmanScoreValue">—</div>
+            <div class="altman-zone" id="altmanZoneLabel">—</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Navigare Tab-uri -->
+      <nav class="tabs" id="reportTabs">
+        <button class="tab active" data-tab="overview">Sinteză &amp; Fiscal (ANAF v9)</button>
+        <button class="tab" data-tab="onrc">ONRC / RECOM &amp; Administratori</button>
+        <button class="tab" data-tab="financials">Financiar &amp; Altman Z’</button>
+        <button class="tab" data-tab="cases">Dosare Instanță (ECRIS)</button>
+        <button class="tab" data-tab="insolvency">Insolvență &amp; BPI</button>
+      </nav>
+
+      <!-- TAB 1: ANAF v9 -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Date Fiscale ANAF în Timp Real (API v9)</h3>
+            <div id="anafFlags" class="flag-grid"></div>
+            <dl class="kv-list" id="anafDetails"></dl>
+          </div>
+          <div class="card">
+            <h3>Sediu Social &amp; Domiciliu Fiscal</h3>
+            <div id="anafAddresses" class="address-stack"></div>
+            <h3 class="mt-lg">Perioadele TVA</h3>
+            <div id="tvaPeriodsWrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ONRC / RECOM -->
+      <section id="tab-onrc" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Date Oficiale ONRC / RECOM</h3>
+            <div id="onrcNotice" class="info-box hidden"></div>
+            <dl class="kv-list" id="onrcDetails"></dl>
+          </div>
+          <div class="card">
+            <h3>Istoric Sedii</h3>
+            <div id="seatHistoryTimeline" class="timeline"></div>
+          </div>
+        </div>
+        <div class="card mt-md">
+          <div class="section-head">
+            <h3>Administratori, Împuterniciți &amp; Alte Firme Conectate (ONRC)</h3>
+            <span id="repCountBadge" class="badge"></span>
+          </div>
+          <div id="representativesWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Financiar & Altman Z' -->
+      <section id="tab-financials" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Cifră de Afaceri, Profit Net &amp; Datorii (RON)</h3>
+            <div class="chart-box"><canvas id="chartRevenue"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Evoluție Scor Altman Z’ &amp; Salariați</h3>
+            <div class="chart-box"><canvas id="chartAltman"></canvas></div>
+          </div>
+        </div>
+        <div class="card mt-md">
+          <h3>Descompunere Ultimul Scor Altman Z’</h3>
+          <div id="altmanBreakdown" class="altman-grid"></div>
+          <p id="altmanMethodNote" class="footnote"></p>
+        </div>
+        <div class="card mt-md">
+          <h3>Situații Financiare Istorice Complete (ANAF Bilanț)</h3>
+          <div class="table-wrap" id="financialTableWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Dosare ECRIS -->
+      <section id="tab-cases" class="tab-panel">
+        <div class="card">
+          <div class="section-head">
+            <h3>Dosare în Instanță (portal.just.ro / ECRIS)</h3>
+            <span id="casesCountBadge" class="badge"></span>
+          </div>
+          <div class="filter-bar">
+            <input id="caseFilterText" type="text" placeholder="Filtrează după număr dosar, obiect, instanță..." />
+            <select id="caseFilterCategory">
+              <option value="">Toate categoriile</option>
+            </select>
+            <select id="caseFilterRole">
+              <option value="">Toate calitățile firmei</option>
+            </select>
+          </div>
+          <div id="casesNote" class="info-box hidden"></div>
+          <div class="table-wrap" id="casesTableWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Insolventa & BPI -->
+      <section id="tab-insolvency" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Verificare Insolvență — ECRIS &amp; Stare ONRC</h3>
+            <div id="insolvencyDetailsWrap"></div>
+          </div>
+          <div class="card">
+            <h3>Buletinul Procedurilor de Insolvență (BPI ONRC)</h3>
+            <div id="bpiWrap"></div>
+            <div class="bpi-actions mt-md">
+              <a class="btn btn-secondary" href="https://myportal.onrc.ro/" target="_blank" rel="noopener">
+                Deschide Portal BPI ONRC (myportal.onrc.ro)
+              </a>
+              <button id="btnTriggerBpiImport" class="btn btn-primary" type="button">
+                Importă extras BPI (PDF/CSV/JSON)
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal Detalii Dosar ECRIS -->
+  <div id="caseModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="caseModal"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="caseModalTitle">Detalii Dosar</h3>
+        <button class="btn-icon" data-close-modal="caseModal" type="button">&times;</button>
+      </div>
+      <div id="caseModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal Sincronizare ONRC / BPI -->
+  <div id="syncModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="syncModal"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Sincronizare ONRC (data.gov.ro) &amp; Import BPI</h3>
+        <button class="btn-icon" data-close-modal="syncModal" type="button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted-text">
+          Datele oficiale ONRC/RECOM (administratori, EUID, stare firmă, istoric sedii și toate celelalte firme ale aceluiași administrator)
+          sunt publicate oficial de ONRC pe <strong>data.gov.ro</strong> (actualizare lunară, ~1.1 GB CSV). Indexarea locală în SQLite permite căutări instantanee.
+        </p>
+        <div id="syncStatusBox" class="sync-box"></div>
+        <div class="progress-wrap hidden" id="syncProgressWrap">
+          <div class="progress-bar"><div id="syncProgressFill" style="width:0%"></div></div>
+          <div id="syncProgressText" class="footnote"></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStartOnrcSync" class="btn btn-primary" type="button">Pornește sincronizarea ONRC de pe data.gov.ro</button>
+        </div>
+
+        <hr class="divider" />
+        <h4>Import extras BPI ONRC (PDF / CSV / JSON)</h4>
+        <p class="footnote">
+          Dacă dețineți un extras oficial BPI din <code>myportal.onrc.ro</code>, îl puteți încărca aici pentru a actualiza alertele de insolvență.
+        </p>
+        <form id="bpiUploadForm" class="upload-row">
+          <input id="bpiFileInput" type="file" accept=".pdf,.csv,.json,.txt" required />
+          <button class="btn btn-secondary" type="submit">Importă BPI</button>
+        </form>
+        <div id="bpiUploadResult" class="footnote mt-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
