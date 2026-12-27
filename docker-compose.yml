@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   # ---- CUI‑Scan FastAPI app ----
   cui-scan:
@@ -12,7 +10,7 @@ services:
     environment:
       - HTTP_PROXY=${HTTP_PROXY}
       - HTTPS_PROXY=${HTTPS_PROXY}
-      - VIRTUAL_HOST=cui-scan.localhost            # NPM will read this env var
+      - VIRTUAL_HOST=cui-scan.localhost # NPM will read this env var
       - VIRTUAL_PORT=8000
       - LETSENCRYPT_HOST=cui-scan.localhost
       - LETSENCRYPT_EMAIL=you@example.com
@@ -26,9 +24,9 @@ services:
     container_name: nginx-proxy-manager
     restart: unless-stopped
     ports:
-      - "80:80"          # HTTP
-      - "443:443"        # HTTPS (TLS termination)
-      - "81:81"          # UI (http://localhost:81)
+      - "80:80" # HTTP
+      - "443:443" # HTTPS (TLS termination)
+      - "81:81" # UI (http://localhost:81)
     environment:
       - DB_SQLITE_FILE=/data/database.sqlite
       - DISABLE_IPV6=true
