@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/projects/cui-scan
+  IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/cui-scan
 
 jobs:
   build-and-push:
