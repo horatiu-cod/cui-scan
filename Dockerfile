@@ -2,12 +2,12 @@
 # Builder stage: create a virtual environment and install dependencies
 FROM python:3.12-slim AS builder
 WORKDIR /app
-# Install build tools (uv) and curl for health check
-RUN pip install --no-cache-dir uv==0.2.0
+# Install build tools (uv)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 # Copy the project files
 COPY . .
-# Install runtime dependencies (including dev deps for optional testing)
-RUN uv sync --no-dev
+# Install runtime dependencies
+RUN uv sync --frozen --no-dev
 
 # Runtime stage: lightweight image with only what's needed
 FROM python:3.12-slim AS runtime
