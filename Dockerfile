@@ -1,28 +1,54 @@
-# ---------- Multi‑stage Docker build for CUI‑Scan ----------
-# Builder stage: create a virtual environment and install dependencies
-FROM python:3.12-slim AS builder
-WORKDIR /app
-# Install build tools (uv)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-# Copy the project files
-COPY . .
-# Install runtime dependencies
-RUN uv sync --frozen --no-dev
+# Multi-stage Docker build for CUI-Scan using uv
+FROM ghcr.io/astral-sh/uv:python3.12-trixie-slim AS builder
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
-# Runtime stage: lightweight image with only what's needed
-FROM python:3.12-slim AS runtime
+# Omit development dependencies
+ENV UV_NO_DEV=1
+
+# Disable Python downloads, because we want to use the system interpreter
+# across both images. If using a managed Python version, it needs to be
+# copied from the build image into the final image; see `standalone.Dockerfile`
+# for an example.
+ENV UV_PYTHON_DOWNLOADS=0
+
 WORKDIR /app
-# Copy only the installed packages and source code from builder
-COPY --from=builder /app/.venv /app/.venv
-COPY src ./src
-COPY pyproject.toml .
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --locked --no-install-project
+COPY . /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked
+
+
+# Then, use a final image without uv
+FROM python:3.12-slim-trixie
+# It is important to use the image that matches the builder, as the path to the
+# Python executable must be the same, e.g., using `python:3.11-slim-trixie`
+# will fail.
+
+# Setup a non-root user
+RUN groupadd --system --gid 999 nonroot \
+    && useradd --system --gid 999 --uid 999 --create-home nonroot
+
+# Copy the application from the builder
+COPY --from=builder --chown=nonroot:nonroot /app /app
+
+# Place executables in the environment at the front of the path
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Keeps Python from buffering stdout and stderr to avoid situations where
+# the application crashes without emitting any logs due to buffering.
+ENV PYTHONUNBUFFERED=1
+
+# Use the non-root user to run our application
+USER nonroot
+
+# Use `/app` as the working directory
+WORKDIR /app
+
 # Expose the FastAPI default port
 EXPOSE 8000
-# Set environment variables for the virtual‑env location and optionally proxy settings
-ENV VIRTUAL_ENV=/app/.venv
-ENV PATH="$VIRTUAL_ENV/bin:$PATH"
-# Optional: honor HTTP/HTTPS proxy variables if they are present at container start
-#ENV HTTP_PROXY=${HTTP_PROXY}
-#ENV HTTPS_PROXY=${HTTPS_PROXY}
-# Launch the application
-CMD ["uvicorn", "src.cui_scan.web.app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Run the application by default
+CMD ["uvicorn", "cui_scan.web.app:app", "--host", "0.0.0.0", "--port", "8000"]
