@@ -25,4 +25,4 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 ENV HTTP_PROXY=${HTTP_PROXY}
 ENV HTTPS_PROXY=${HTTPS_PROXY}
 # Launch the application
-CMD ["uvicorn", "src.cui_scan.web.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "src.cui_scan.web.app:app", "--host", "[IP_ADDRESS]", "--port", "8000"]
