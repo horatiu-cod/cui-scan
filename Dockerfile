@@ -22,7 +22,7 @@ EXPOSE 8000
 ENV VIRTUAL_ENV=/app/.venv
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 # Optional: honor HTTP/HTTPS proxy variables if they are present at container start
-ENV HTTP_PROXY=${HTTP_PROXY}
-ENV HTTPS_PROXY=${HTTPS_PROXY}
+#ENV HTTP_PROXY=${HTTP_PROXY}
+#ENV HTTPS_PROXY=${HTTPS_PROXY}
 # Launch the application
 CMD ["uvicorn", "src.cui_scan.web.app:app", "--host", "[IP_ADDRESS]", "--port", "8000"]
