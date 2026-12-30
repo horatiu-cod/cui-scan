@@ -28,8 +28,8 @@ class Settings(BaseSettings):
 
     # Limitare rata de cereri (sliding window per IP)
     rate_limit_enabled: bool = True
-    rate_limit_requests: int = 1
-    rate_limit_scan_requests: int = 1
+    rate_limit_requests: int = 60
+    rate_limit_scan_requests: int = 15
     rate_limit_window_seconds: int = 60
     trust_proxy_headers: bool = True
 

@@ -11,7 +11,7 @@ services:
     environment:
       CUI_SCAN_AUTH_USERNAME: admin
       CUI_SCAN_AUTH_PASSWORD: schimba-parola
-      CUI_SCAN_RATE_LIMIT_SCAN_REQUESTS: 1
+      CUI_SCAN_RATE_LIMIT_SCAN_REQUESTS: 15
       TZ: Europe/Bucharest
       PUID: 999
       PGID: 999
