@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     anaf_v9_url: str = "https://webservicesp.anaf.ro/api/PlatitorTvaRest/v9/tva"
     anaf_bilant_url: str = "https://webservicesp.anaf.ro/bilant"
+    anaf_restante_url: str = "https://www.anaf.ro/restante/"
     just_soap_url: str = "http://portalquery.just.ro/Query.asmx"
     data_gov_ckan_url: str = "https://data.gov.ro/api/3/action"
 
@@ -30,7 +31,7 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 60
     rate_limit_scan_requests: int = 15
-    rate_limit_window_seconds: int = 60
+    rate_limit_window_seconds: int = 360
     trust_proxy_headers: bool = True
 
     @property

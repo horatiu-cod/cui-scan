@@ -17,6 +17,8 @@ from pypdf import PdfReader
 from cui_scan.clients.just_ecris import strip_diacritics
 from cui_scan.config import settings
 from cui_scan.models import (
+    AnafRestanteRecord,
+    AnafRestanteSummary,
     BpiNotice,
     OnrcData,
     OnrcRepresentative,
@@ -222,6 +224,20 @@ class OnrcStore:
                     raw_text TEXT DEFAULT '',
                     imported_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS anaf_restante (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cui TEXT NOT NULL,
+                    denumire TEXT DEFAULT '',
+                    categorie TEXT DEFAULT '',
+                    data_publicare TEXT DEFAULT '',
+                    buget_stat REAL DEFAULT 0.0,
+                    buget_asig_sociale REAL DEFAULT 0.0,
+                    buget_somaj REAL DEFAULT 0.0,
+                    buget_sanatate REAL DEFAULT 0.0,
+                    total_restante REAL DEFAULT 0.0,
+                    observatii TEXT DEFAULT '',
+                    imported_at TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_firms_cui ON firms(cui);
                 CREATE INDEX IF NOT EXISTS idx_firms_euid ON firms(euid);
                 CREATE INDEX IF NOT EXISTS idx_seat_cod ON seat_history(cod_inmatriculare);
@@ -231,6 +247,7 @@ class OnrcStore:
                 CREATE INDEX IF NOT EXISTS idx_rep_pkey ON representatives(person_key);
                 CREATE INDEX IF NOT EXISTS idx_rep_nnorm ON representatives(nume_normalizat);
                 CREATE INDEX IF NOT EXISTS idx_bpi_cui ON bpi_notices(cui);
+                CREATE INDEX IF NOT EXISTS idx_anaf_restante_cui ON anaf_restante(cui);
                 """
             )
             # Populam nomenclatorul de baza daca este gol
@@ -247,6 +264,7 @@ class OnrcStore:
             reps_count = conn.execute("SELECT COUNT(*) FROM representatives").fetchone()[0]
             seat_count = conn.execute("SELECT COUNT(*) FROM seat_history").fetchone()[0]
             bpi_count = conn.execute("SELECT COUNT(*) FROM bpi_notices").fetchone()[0]
+            restante_count = conn.execute("SELECT COUNT(*) FROM anaf_restante").fetchone()[0]
             snap = conn.execute(
                 "SELECT dataset_name, snapshot_date FROM snapshots ORDER BY id DESC LIMIT 1"
             ).fetchone()
@@ -259,6 +277,7 @@ class OnrcStore:
             representatives_count=reps_count,
             seat_history_count=seat_count,
             bpi_notices_count=bpi_count,
+            anaf_restante_count=restante_count,
         )
 
     def import_nomenclator_stari(self, lines_iter: Any) -> int:
@@ -578,6 +597,114 @@ class OnrcStore:
             )
             for r in rows
         ]
+
+    def add_anaf_restante(self, records: list[AnafRestanteRecord]) -> int:
+        if not records:
+            return 0
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        rows_to_insert = []
+        for rec in records:
+            cui_clean = re.sub(r"\D", "", rec.cui)
+            if not cui_clean:
+                continue
+            total = rec.total_restante
+            if total == 0.0:
+                total = (
+                    rec.buget_stat
+                    + rec.buget_asig_sociale
+                    + rec.buget_somaj
+                    + rec.buget_sanatate
+                )
+            rows_to_insert.append(
+                (
+                    cui_clean,
+                    rec.denumire,
+                    rec.categorie,
+                    rec.data_publicare,
+                    rec.buget_stat,
+                    rec.buget_asig_sociale,
+                    rec.buget_somaj,
+                    rec.buget_sanatate,
+                    total,
+                    rec.observatii,
+                    now,
+                )
+            )
+        if not rows_to_insert:
+            return 0
+        with self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO anaf_restante (
+                    cui, denumire, categorie, data_publicare,
+                    buget_stat, buget_asig_sociale, buget_somaj, buget_sanatate,
+                    total_restante, observatii, imported_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows_to_insert,
+            )
+        return len(rows_to_insert)
+
+    def get_anaf_restante(self, cui: int) -> AnafRestanteSummary:
+        with self._connect() as conn:
+            total_indexed = conn.execute("SELECT COUNT(*) FROM anaf_restante").fetchone()[0]
+            rows = conn.execute(
+                "SELECT * FROM anaf_restante WHERE cui = ? ORDER BY data_publicare DESC, id DESC",
+                (str(cui),),
+            ).fetchall()
+            latest_row = conn.execute(
+                "SELECT MAX(data_publicare) AS max_date FROM anaf_restante"
+            ).fetchone()
+        latest_date = (latest_row["max_date"] or "") if latest_row else ""
+
+        if not rows:
+            if total_indexed == 0:
+                msg = (
+                    "Lista trimestrială ANAF de datorii nu este importată local. "
+                    "Verificați direct pe anaf.ro/restante sau importați fișierul trimestrial (CSV/JSON/PDF)."
+                )
+            else:
+                msg = (
+                    f"Nu figurează în lista trimestrială ANAF importată local ({total_indexed:,} înregistrări). "
+                    "Lipsa din listă nu garantează datorii zero (se publică trimestrial obligațiile >100.000 lei)."
+                )
+            return AnafRestanteSummary(
+                gasit=False,
+                total_restante=0.0,
+                data_ultima_actualizare=latest_date,
+                inregistrari=[],
+                portal_url=settings.anaf_restante_url,
+                status_mesaj=msg,
+            )
+
+        items = [
+            AnafRestanteRecord(
+                cui=r["cui"],
+                denumire=r["denumire"],
+                categorie=r["categorie"],
+                data_publicare=r["data_publicare"],
+                buget_stat=float(r["buget_stat"] or 0.0),
+                buget_asig_sociale=float(r["buget_asig_sociale"] or 0.0),
+                buget_somaj=float(r["buget_somaj"] or 0.0),
+                buget_sanatate=float(r["buget_sanatate"] or 0.0),
+                total_restante=float(r["total_restante"] or 0.0),
+                observatii=r["observatii"],
+                sursa="ANAF restanțe (registrul local importat)",
+            )
+            for r in rows
+        ]
+        latest_total = items[0].total_restante
+        return AnafRestanteSummary(
+            gasit=True,
+            total_restante=latest_total,
+            data_ultima_actualizare=items[0].data_publicare or latest_date,
+            inregistrari=items,
+            portal_url=settings.anaf_restante_url,
+            status_mesaj=(
+                f"ATENȚIE: Firma apare în lista trimestrială ANAF de obligații fiscale restante "
+                f"(total raportat: {latest_total:,.0f} lei)."
+            ),
+        )
 
     def add_manual_seat_history(self, cui: int, cod_inm: str, entries: list[SeatHistoryEntry]) -> None:
         if not entries:
@@ -1012,3 +1139,125 @@ def parse_bpi_upload(filename: str, content: bytes) -> list[BpiNotice]:
             )
         )
     return notices
+
+
+def _parse_ro_amount(raw: Any) -> float:
+    if raw is None:
+        return 0.0
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    text = str(raw).strip()
+    if not text:
+        return 0.0
+    text = re.sub(r"[^\d,.\-]", "", text)
+    if not text:
+        return 0.0
+    if "," in text and "." in text:
+        if text.rfind(",") > text.rfind("."):
+            text = text.replace(".", "").replace(",", ".")
+        else:
+            text = text.replace(",", "")
+    elif "," in text:
+        parts = text.split(",")
+        if len(parts[-1]) == 2:
+            text = text.replace(",", ".")
+        else:
+            text = text.replace(",", "")
+    elif "." in text:
+        # In format romanesc, "30.000" sau "1.250.000" reprezinta separator de mii
+        if re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+", text):
+            text = text.replace(".", "")
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
+def parse_anaf_restante_upload(filename: str, content: bytes) -> list[AnafRestanteRecord]:
+    """Parseaza o lista trimestriala ANAF de obligatii fiscale restante (JSON, CSV, PDF sau TXT)."""
+    lower = filename.lower()
+    if lower.endswith(".json"):
+        raw = json.loads(content.decode("utf-8"))
+        items = raw if isinstance(raw, list) else raw.get("items", [raw])
+        return [AnafRestanteRecord.model_validate(item) for item in items]
+
+    if lower.endswith(".csv"):
+        text = content.decode("utf-8-sig", errors="replace")
+        lines = text.splitlines()
+        if not lines:
+            return []
+        first = lines[0]
+        delim = "^" if "^" in first else (";" if ";" in first else ",")
+        reader = csv.DictReader(io.StringIO(text), delimiter=delim)
+        records: list[AnafRestanteRecord] = []
+        for row in reader:
+            norm = {
+                strip_diacritics(k).strip().lower(): (v or "").strip()
+                for k, v in row.items()
+                if k
+            }
+            cui = (
+                norm.get("cui")
+                or norm.get("cif")
+                or norm.get("cod_fiscal")
+                or norm.get("cod fiscal")
+                or norm.get("cod de identificare fiscala")
+                or ""
+            )
+            if not cui:
+                continue
+            buget_stat = _parse_ro_amount(
+                norm.get("buget_stat") or norm.get("orbs") or norm.get("buget de stat") or norm.get("buget_de_stat")
+            )
+            buget_asig = _parse_ro_amount(
+                norm.get("buget_asig_sociale")
+                or norm.get("orpe")
+                or norm.get("buget asigurari sociale")
+                or norm.get("asigurari sociale")
+            )
+            buget_somaj = _parse_ro_amount(
+                norm.get("buget_somaj") or norm.get("orso") or norm.get("buget somaj") or norm.get("somaj")
+            )
+            buget_sanatate = _parse_ro_amount(
+                norm.get("buget_sanatate") or norm.get("orsn") or norm.get("buget sanatate") or norm.get("sanatate")
+            )
+            total = _parse_ro_amount(
+                norm.get("total_restante")
+                or norm.get("total")
+                or norm.get("total obligatii")
+                or norm.get("datorii")
+            )
+            if total == 0.0:
+                total = buget_stat + buget_asig + buget_somaj + buget_sanatate
+            records.append(
+                AnafRestanteRecord(
+                    cui=cui,
+                    denumire=norm.get("denumire") or norm.get("nume") or norm.get("debitor") or "",
+                    categorie=norm.get("categorie") or norm.get("tip contribuabil") or "",
+                    data_publicare=norm.get("data_publicare") or norm.get("data") or norm.get("trimestru") or "",
+                    buget_stat=buget_stat,
+                    buget_asig_sociale=buget_asig,
+                    buget_somaj=buget_somaj,
+                    buget_sanatate=buget_sanatate,
+                    total_restante=total,
+                    observatii=norm.get("observatii") or "",
+                )
+            )
+        return records
+
+    if lower.endswith(".pdf"):
+        reader = PdfReader(io.BytesIO(content))
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    else:
+        text = content.decode("utf-8", errors="replace")
+
+    cuis = re.findall(r"\b(?:RO)?(\d{6,10})\b", text, re.I)
+    if not cuis:
+        return []
+    return [
+        AnafRestanteRecord(
+            cui=cui,
+            observatii=f"Extras din {filename} (verificati sumele pe anaf.ro/restante)",
+        )
+        for cui in dict.fromkeys(cuis)
+    ]

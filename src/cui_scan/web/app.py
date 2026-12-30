@@ -10,7 +10,12 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from cui_scan.clients.onrc import OnrcStore, download_and_sync_onrc, parse_bpi_upload
+from cui_scan.clients.onrc import (
+    OnrcStore,
+    download_and_sync_onrc,
+    parse_anaf_restante_upload,
+    parse_bpi_upload,
+)
 from cui_scan.config import settings
 from cui_scan.models import CompanyReport, OnrcSyncStatus
 from cui_scan.services.scanner import CompanyScanner
@@ -162,6 +167,26 @@ def create_app(
             "imported": inserted,
             "filename": file.filename,
             "notices": [n.model_dump() for n in notices[:20]],
+        }
+
+    @app.post("/api/anaf/restante/import")
+    async def import_anaf_restante(file: UploadFile = File(...)) -> dict[str, Any]:
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Fișierul încărcat este gol.")
+        try:
+            records = parse_anaf_restante_upload(file.filename or "restante.csv", content)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Nu s-a putut parsa lista ANAF restanțe: {exc}",
+            ) from exc
+
+        inserted = store.add_anaf_restante(records)
+        return {
+            "imported": inserted,
+            "filename": file.filename,
+            "records": [r.model_dump() for r in records[:20]],
         }
 
     return app

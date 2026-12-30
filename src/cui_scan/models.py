@@ -233,11 +233,38 @@ class FinancialsSummary(BaseModel):
     )
 
 
+class AnafRestanteRecord(BaseModel):
+    cui: str = ""
+    denumire: str = ""
+    categorie: str = ""
+    data_publicare: str = ""
+    buget_stat: float = 0.0
+    buget_asig_sociale: float = 0.0
+    buget_somaj: float = 0.0
+    buget_sanatate: float = 0.0
+    total_restante: float = 0.0
+    observatii: str = ""
+    sursa: str = "ANAF (anaf.ro/restante)"
+
+
+class AnafRestanteSummary(BaseModel):
+    gasit: bool = False
+    total_restante: float = 0.0
+    data_ultima_actualizare: str = ""
+    inregistrari: list[AnafRestanteRecord] = Field(default_factory=list)
+    portal_url: str = "https://www.anaf.ro/restante/"
+    status_mesaj: str = (
+        "Nu apare în lista trimestrială ANAF importată local. "
+        "Lipsa din listă nu garantează datorii zero (ANAF publică trimestrial doar restanțele >100.000 lei)."
+    )
+
+
 class CompanyReport(BaseModel):
     cui: int
     cui_valid_checksum: bool = True
     generated_at: str
     anaf: AnafFiscalData
+    restante_anaf: AnafRestanteSummary = Field(default_factory=AnafRestanteSummary)
     onrc: OnrcData
     insolventa: InsolvencyAlert
     dosare: CourtCasesSummary
@@ -253,6 +280,7 @@ class OnrcSyncStatus(BaseModel):
     representatives_count: int = 0
     seat_history_count: int = 0
     bpi_notices_count: int = 0
+    anaf_restante_count: int = 0
     sync_running: bool = False
     sync_stage: str = ""
     sync_progress_pct: float = 0.0

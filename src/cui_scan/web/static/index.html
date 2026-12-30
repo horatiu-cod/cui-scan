@@ -100,6 +100,21 @@
             <div id="tvaPeriodsWrap"></div>
           </div>
         </div>
+        <div class="card mt-md">
+          <div class="section-head">
+            <h3>Datorii ANAF — Obligații fiscale restante (&gt;100.000 lei)</h3>
+            <span id="anafRestanteBadge" class="badge"></span>
+          </div>
+          <div id="anafRestanteWrap"></div>
+          <div class="bpi-actions mt-md">
+            <a class="btn btn-secondary" href="https://www.anaf.ro/restante/" target="_blank" rel="noopener">
+              Verifică pe anaf.ro/restante
+            </a>
+            <button id="btnTriggerRestanteImport" class="btn btn-primary" type="button">
+              Importă listă datorii ANAF (CSV/JSON/PDF)
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 2: ONRC / RECOM -->
@@ -242,11 +257,24 @@
           <button class="btn btn-secondary" type="submit">Importă BPI</button>
         </form>
         <div id="bpiUploadResult" class="footnote mt-sm"></div>
+
+        <hr class="divider" />
+        <h4>Import listă datorii ANAF (CSV / JSON / PDF)</h4>
+        <p class="footnote">
+          ANAF publică trimestrial obligațiile fiscale restante &gt;100.000 lei pe
+          <a href="https://www.anaf.ro/restante/" target="_blank" rel="noopener">anaf.ro/restante</a>.
+          Încărcați lista pentru verificare automată la scanare.
+        </p>
+        <form id="restanteUploadForm" class="upload-row">
+          <input id="restanteFileInput" type="file" accept=".pdf,.csv,.json,.txt" required />
+          <button class="btn btn-secondary" type="submit">Importă datorii ANAF</button>
+        </form>
+        <div id="restanteUploadResult" class="footnote mt-sm"></div>
       </div>
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 
 </html>

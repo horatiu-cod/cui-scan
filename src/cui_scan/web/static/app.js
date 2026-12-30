@@ -43,6 +43,17 @@
     refreshOnrcStatus();
     openModal("syncModal");
   });
+  $("btnTriggerRestanteImport")?.addEventListener("click", () => {
+    refreshOnrcStatus();
+    openModal("syncModal");
+    requestAnimationFrame(() => {
+      const form = $("restanteUploadForm");
+      if (form) {
+        form.scrollIntoView({ behavior: "smooth", block: "center" });
+        $("restanteFileInput")?.focus();
+      }
+    });
+  });
 
   // Quick example chips
   document.querySelectorAll(".chip[data-cui]").forEach((chip) => {
@@ -84,6 +95,7 @@
     renderInsolvencyBanner(r.insolventa);
     renderHeader(r);
     renderAnaf(r.anaf);
+    renderAnafRestante(r.restante_anaf);
     renderOnrc(r.onrc);
     renderFinancials(r.financiar);
     renderCases(r.dosare);
@@ -120,6 +132,9 @@
           ? `<span class="badge red">ANAF: INACTIV</span>`
           : `<span class="badge green">ANAF: ACTIV</span>`
         : `<span class="badge amber">ANAF: Negăsit</span>`,
+      r.restante_anaf?.gasit
+        ? `<span class="badge red">Datorii ANAF: ${fmtNum(r.restante_anaf.total_restante)} lei</span>`
+        : "",
       r.onrc.stare_text
         ? `<span class="badge ${r.insolventa.are_procedura_activa ? "red" : ""}">ONRC: ${esc(r.onrc.stare_text)}</span>`
         : "",
@@ -200,6 +215,59 @@
           </table>
         </div>`;
     }
+  }
+
+  function renderAnafRestante(rest) {
+    const badge = $("anafRestanteBadge");
+    const wrap = $("anafRestanteWrap");
+    if (!rest || !rest.gasit) {
+      badge.className = "badge";
+      badge.textContent = "Neidentificat în lista locală";
+      wrap.innerHTML = `<p class="muted-text">${esc(
+        rest?.status_mesaj ||
+          "Nu figurează în lista trimestrială ANAF importată local. Verificați pe anaf.ro/restante."
+      )}</p>`;
+      return;
+    }
+
+    badge.className = "badge red";
+    badge.textContent = `RESTANȚE: ${fmtNum(rest.total_restante)} lei`;
+
+    const rows = (rest.inregistrari || [])
+      .map(
+        (it) => `
+        <tr>
+          <td>${esc(it.data_publicare || "—")}</td>
+          <td>${esc(it.categorie || "—")}</td>
+          <td class="num">${fmtNum(it.buget_stat)}</td>
+          <td class="num">${fmtNum(it.buget_asig_sociale)}</td>
+          <td class="num">${fmtNum(it.buget_somaj)}</td>
+          <td class="num">${fmtNum(it.buget_sanatate)}</td>
+          <td class="num"><strong>${fmtNum(it.total_restante)}</strong></td>
+        </tr>`
+      )
+      .join("");
+
+    wrap.innerHTML = `
+      <div class="info-box" style="border-color: rgba(239,68,68,0.45); color: #fecaca;">
+        ${esc(rest.status_mesaj)}
+      </div>
+      <div class="table-wrap mt-sm">
+        <table>
+          <thead>
+            <tr>
+              <th>Data publicare</th>
+              <th>Categorie</th>
+              <th class="num">Buget de stat</th>
+              <th class="num">Asig. sociale</th>
+              <th class="num">Șomaj</th>
+              <th class="num">Sănătate</th>
+              <th class="num">Total (lei)</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
   }
 
   function formatStructuredAddr(obj, prefixed) {
@@ -648,7 +716,7 @@
       $("syncStatusBox").innerHTML = `
         <div><strong>Stare bază locală:</strong> ${st.indexed ? `Indexată (${fmtNum(st.firms_count)} firme, ${fmtNum(st.representatives_count)} reprezentanți)` : "Neindexată încă"}</div>
         <div><strong>Ultimul snapshot:</strong> ${esc(st.dataset_name || "—")} (${esc(st.latest_snapshot_date || "—")})</div>
-        <div><strong>Istoric sedii:</strong> ${fmtNum(st.seat_history_count)} · <strong>Notificări BPI:</strong> ${fmtNum(st.bpi_notices_count)}</div>
+        <div><strong>Istoric sedii:</strong> ${fmtNum(st.seat_history_count)} · <strong>Notificări BPI:</strong> ${fmtNum(st.bpi_notices_count)} · <strong>Datorii ANAF:</strong> ${fmtNum(st.anaf_restante_count)}</div>
       `;
 
       if (st.sync_running || st.sync_stage === "done" || st.sync_error) {
@@ -686,6 +754,24 @@
       $("bpiUploadResult").textContent = `Eroare: ${data.detail || resp.status}`;
     } else {
       $("bpiUploadResult").textContent = `Importate ${data.imported} notificări BPI din ${data.filename}.`;
+      refreshOnrcStatus();
+      if (currentReport) runScan(currentReport.cui);
+    }
+  });
+
+  $("restanteUploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = $("restanteFileInput").files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    $("restanteUploadResult").textContent = "Se procesează lista de datorii ANAF...";
+    const resp = await fetch("/api/anaf/restante/import", { method: "POST", body: fd });
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("restanteUploadResult").textContent = `Eroare: ${data.detail || resp.status}`;
+    } else {
+      $("restanteUploadResult").textContent = `Importate ${data.imported} înregistrări ANAF restanțe din ${data.filename}.`;
       refreshOnrcStatus();
       if (currentReport) runScan(currentReport.cui);
     }

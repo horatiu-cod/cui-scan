@@ -11,7 +11,12 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from cui_scan.clients.onrc import OnrcStore, download_and_sync_onrc, parse_bpi_upload
+from cui_scan.clients.onrc import (
+    OnrcStore,
+    download_and_sync_onrc,
+    parse_anaf_restante_upload,
+    parse_bpi_upload,
+)
 from cui_scan.config import settings
 from cui_scan.services.scanner import CompanyScanner
 
@@ -52,6 +57,10 @@ def scan(
     t.add_row("Platitor TVA", "DA" if report.anaf.platitor_tva else "NU")
     t.add_row("RO e-Factura", "DA" if report.anaf.e_factura_inregistrat else "NU")
     t.add_row("Split TVA", "DA" if report.anaf.split_tva else "NU")
+    if report.restante_anaf.gasit:
+        t.add_row("Datorii ANAF (>100k)", f"[red]DA ({report.restante_anaf.total_restante:,.0f} lei)[/red]")
+    else:
+        t.add_row("Datorii ANAF (>100k)", "Nu figureaza in lista locala")
     t.add_row("Nr. Reg. Com.", report.anaf.nr_reg_com or report.onrc.cod_inmatriculare or "—")
     t.add_row("EUID", report.onrc.euid or "—")
     t.add_row("Stare ONRC", report.onrc.stare_text or "Neindexat")
@@ -92,6 +101,17 @@ def import_bpi(path: Path = typer.Argument(..., exists=True, help="Fisier BPI (.
     notices = parse_bpi_upload(path.name, path.read_bytes())
     count = store.add_bpi_notices(notices)
     console.print(f"[green]Importate {count} notificari BPI din {path.name}.[/green]")
+
+
+@app.command("import-restante")
+def import_restante(
+    path: Path = typer.Argument(..., exists=True, help="Fisier lista datorii ANAF (.csv, .json, .pdf, .txt)")
+) -> None:
+    """Importa lista trimestriala ANAF de obligatii fiscale restante (>100.000 lei)."""
+    store = OnrcStore()
+    records = parse_anaf_restante_upload(path.name, path.read_bytes())
+    count = store.add_anaf_restante(records)
+    console.print(f"[green]Importate {count} inregistrari ANAF restante din {path.name}.[/green]")
 
 
 @app.command()

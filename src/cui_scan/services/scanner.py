@@ -133,6 +133,7 @@ class CompanyScanner:
             adresa_anaf=anaf_data.adresa,
         )
         bpi_notices = self.onrc.get_bpi_notices(cui_int)
+        restante_anaf = self.onrc.get_anaf_restante(cui_int)
 
         # Pasul 3: Cautare dosare ECRIS dupa denumirea oficiala
         company_name = (
@@ -162,6 +163,7 @@ class CompanyScanner:
             cui_valid_checksum=checksum_valid,
             generated_at=dt.datetime.now(dt.timezone.utc).isoformat(),
             anaf=anaf_data,
+            restante_anaf=restante_anaf,
             onrc=onrc_data,
             insolventa=insolventa,
             dosare=dosare_summary,
