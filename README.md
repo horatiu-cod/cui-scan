@@ -2,11 +2,11 @@
 
 Aplicație web și CLI pentru verificarea completă a firmelor din România după CUI/CIF, agregând surse oficiale într-un profil unitar.
 
-## De ce Python (și nu JavaScript)?
+## De ce Python?
 
 1. **Integrare nativă SOAP/XML pentru ECRIS (`portalquery.just.ro`)**: Serviciul oficial al instanțelor judecătorești din România este un endpoint SOAP/XML (`Query.asmx`). Python oferă `lxml` + `httpx` pentru parsare XML sigură (XXE‑safe) și rapidă chiar și la limita de 1.000 de dosare per interogare.
 2. **Procesare streaming a datelor deschise ONRC (~1,1 GB CSV)**: ONRC publică lunar pe `data.gov.ro` seturile oficiale `OD_FIRME.CSV` (~696 MB), `OD_REPREZENTANTI_LEGALI.CSV` (~336 MB) și `OD_STARE_FIRMA.CSV` (~92 MB). Python le procesează linie cu linie în memorie constantă (`csv` + `sqlite3` WAL) și le indexează local pentru căutări instantanee (< 5 ms) ale administratorilor și firmelor asociate.
-3. **Orchestrare asincronă & calcul financiar (Altman Z’)**: Cu `asyncio` și `httpx.AsyncClient`, aplicația interoghează în paralel API‑ul ANAF v9, toți anii de bilanț ANAF (2014‑prezent) și ECRIS, calculând automat seriile istorice și scorul de risc Altman Z’.
+3. **Orchestrare asincronă & calcul financiar (Altman Z’)**: Cu `asyncio` și `httpx.AsyncClient`, aplicația interoghează în paralel API‑ul ANAF v9, toți anii de bilanț ANAF (2020‑prezent) și ECRIS, calculând automat seriile istorice și scorul de risc Altman Z’.
 4. **Interfață web modernă fără build‑step Node.js**: Backend‑ul **FastAPI** servește direct interfața interactivă cu grafice **Chart.js** (și se potrivește mediului curent unde Python 3.14 + `uv` sunt instalate nativ, fără dependență de Node.js).
 
 ## Funcționalități
@@ -48,51 +48,47 @@ The project can be containerised and served behind **Nginx Proxy Manager (NPM)**
 - Docker Compose v2 (bundled with recent Docker installations).
 - (Optional) An external domain pointing to your host IP, or you can use the default `cui-scan.localhost`.
 
-### 1. Build the image
+### 1. Pull or build the image
 ```powershell
-# From the project root
-docker compose build
+# Pull the prebuilt image from Docker Hub (used by docker-compose.yml)
+docker compose pull
+
+# Or build locally from Dockerfile (multi-stage uv build, non-root user)
+docker build -t horatz/cui-scan:latest .
 ```
-This creates a multi‑stage image (≈30 MB) with a virtual‑env already populated.
 
 ### 2. Start the stack
 ```powershell
-# Export any corporate proxy if required
-# $env:HTTP_PROXY="http://proxy.mycorp.com:3128"
-# $env:HTTPS_PROXY="http://proxy.mycorp.com:3128"
-
 docker compose up -d
 ```
-- **Nginx Proxy Manager UI** → `http://localhost:81` (default credentials: `admin@example.com` / `changeme`).
-- The UI will automatically create a proxy host for `cui-scan.localhost` (or the domain you set in `docker-compose.yml`).
-- HTTPS is obtained automatically via Let’s Encrypt (certificates stored in `./npm/letsencrypt`).
+- **Nginx Proxy Manager UI** → Because port 81 listens on localhost only, open an SSH tunnel from your own computer:
+```bash
+ssh -L 8181:127.0.0.1:81 user@your-vps-ip
+```
+Keep that window open and browse to http://localhost:8181. NPM shows Welcome! and asks you to create your admin account. Use a long, unique password.
+- In the NPM UI, create a **Proxy Host** pointing to forward hostname `cui-scan` and port `8000` (both services share the `proxy` bridge network, created automatically by Compose).
+- HTTPS can be configured directly in the NPM UI via Let’s Encrypt (certificates stored in `./npm/letsencrypt`).
 
 ### 3. Access the application
-- Open `https://cui-scan.localhost` (or your custom domain) → the FastAPI UI appears.
-- Health endpoint: `https://cui-scan.localhost/api/health` returns `{"status":"ok","service":"cui-scan"}`.
+- Open the domain you configured in NPM → the FastAPI UI appears.
+- Health endpoint: `https://<your-domain>/api/health` returns `{"status":"ok","service":"cui-scan"}`.
 
 ### 4. Managing the proxy (via UI)
 | Action | How‑to |
 |--------|--------|
 | **Add basic‑auth** | In the NPM dashboard, edit the created host → **Access List** → add a user/password. |
 | **Force HTTPS** | Enable the *SSL* tab and check *Force SSL*. |
-| **Change the domain** | Edit the host rule (`cui-scan.localhost`) to your real domain; NPM will request a new Let’s Encrypt certificate. |
+| **Change the domain** | Edit the host rule in NPM to your real domain; NPM will request a new Let’s Encrypt certificate. |
 
 ### 5. Stopping & cleaning up
 ```powershell
-docker compose down --remove-orphans   # stop containers
+docker compose down --remove-orphans   # stop containers and remove the proxy network
 # To also delete persisted certificates:
 # docker compose down --remove-orphans --volumes
 ```
 
-### 6. Advanced configuration (optional)
-- Environment variables for outbound proxies (`HTTP_PROXY`, `HTTPS_PROXY`) are already passed through.
-- To customise FastAPI settings edit `src/cui_scan/web/app.py` and rebuild.
-- For CI/CD pipelines you can push the built image to a registry:
-```bash
-docker tag cui-scan:latest myregistry.com/cui-scan:latest
-docker push myregistry.com/cui-scan:latest
-```
+### 6. CI/CD (Docker Hub)
+The repository includes a GitHub Actions workflow at `.github/workflows/docker-publish.yml` that builds and pushes `[dockerhub_username]/cui-scan` to Docker Hub on pushes to `main`, `v*` tags, or manual dispatch. Configure the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` repository secrets in GitHub to enable it.
 ---
 *The Docker and NPM files (`Dockerfile`, `docker-compose.yml`) are now part of the repository.*
 
@@ -139,9 +135,6 @@ ssh user@your-vps "unzip cui-scan.zip && rm cui-scan.zip && cd cui-scan"
 ```
 
 ### 3. Adjust configuration (optional)
-- **Domain name** – edit `docker-compose.yml` and change the `VIRTUAL_HOST` and `LETSENCRYPT_HOST` environment variables to your real domain (e.g., `mycompany.com`).
-- **Email for Let’s Encrypt** – set `LETSENCRYPT_EMAIL` to a valid address.
-- **Proxy for outbound calls** – if the VPS sits behind a corporate proxy, add `HTTP_PROXY`/`HTTPS_PROXY` values under the `environment:` block of the `cui-scan` service.
 - **Persistent data** – optionally mount a volume for the SQLite DB so it survives image updates:
 ```yaml
 services:
@@ -161,7 +154,11 @@ sudo docker compose up -d
 Docker will pull the NPM image, build the CUI‑Scan image, and start both containers.
 
 ### 5. Verify the deployment
-1. **NPM UI** – open `http://your-vps-ip:81` in a browser, log in with the default credentials (`admin@example.com` / `changeme`). Change the admin password immediately.
+1. **NPM UI** – Because port 81 listens on localhost only, open an SSH tunnel from your own computer:
+```bash
+ssh -L 8181:127.0.0.1:81 user@your-vps-ip
+```
+Keep that window open and browse to http://localhost:8181. NPM shows Welcome! and asks you to create your admin account. Use a long, unique password.
 2. **Proxy host** – NPM should have automatically created a host entry for the domain you set. Enable **Force SSL** in the SSL tab.
 3. **Check the API** – once the SSL certificate is issued, run:
 ```bash

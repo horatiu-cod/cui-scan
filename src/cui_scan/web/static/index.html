@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ro">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 </head>
+
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
@@ -32,21 +34,16 @@
       <form id="scanForm" class="search-form">
         <div class="input-group">
           <label for="cuiInput" class="sr-only">CUI firmă</label>
-          <input
-            id="cuiInput"
-            type="text"
-            placeholder="Introduceți CUI / CIF (ex: 14399840, RO4266456, 1590082)"
-            autocomplete="off"
-            required
-          />
+          <input id="cuiInput" type="text" placeholder="Introduceți CUI / CIF (ex: 14399840, RO4266456, 1590082)"
+            autocomplete="off" required />
           <button id="btnScan" class="btn btn-primary" type="submit">Scanează firmă</button>
         </div>
-        <div class="quick-examples">
+        <!-- <div class="quick-examples">
           <span>Exemple rapide:</span>
           <button type="button" class="chip" data-cui="14399840">14399840 (Dante International / eMAG)</button>
           <button type="button" class="chip" data-cui="1590082">1590082 (OMV Petrom)</button>
           <button type="button" class="chip" data-cui="13548146">13548146 (Dedeman)</button>
-        </div>
+        </div> -->
       </form>
       <div id="scanError" class="inline-error hidden"></div>
     </section>
@@ -217,22 +214,28 @@
       </div>
       <div class="modal-body">
         <p class="muted-text">
-          Datele oficiale ONRC/RECOM (administratori, EUID, stare firmă, istoric sedii și toate celelalte firme ale aceluiași administrator)
-          sunt publicate oficial de ONRC pe <strong>data.gov.ro</strong> (actualizare lunară, ~1.1 GB CSV). Indexarea locală în SQLite permite căutări instantanee.
+          Datele oficiale ONRC/RECOM (administratori, EUID, stare firmă, istoric sedii și toate celelalte firme ale
+          aceluiași administrator)
+          sunt publicate oficial de ONRC pe <strong>data.gov.ro</strong> (actualizare lunară, ~1.1 GB CSV). Indexarea
+          locală în SQLite permite căutări instantanee.
         </p>
         <div id="syncStatusBox" class="sync-box"></div>
         <div class="progress-wrap hidden" id="syncProgressWrap">
-          <div class="progress-bar"><div id="syncProgressFill" style="width:0%"></div></div>
+          <div class="progress-bar">
+            <div id="syncProgressFill" style="width:0%"></div>
+          </div>
           <div id="syncProgressText" class="footnote"></div>
         </div>
         <div class="modal-actions">
-          <button id="btnStartOnrcSync" class="btn btn-primary" type="button">Pornește sincronizarea ONRC de pe data.gov.ro</button>
+          <button id="btnStartOnrcSync" class="btn btn-primary" type="button">Pornește sincronizarea ONRC de pe
+            data.gov.ro</button>
         </div>
 
         <hr class="divider" />
         <h4>Import extras BPI ONRC (PDF / CSV / JSON)</h4>
         <p class="footnote">
-          Dacă dețineți un extras oficial BPI din <code>myportal.onrc.ro</code>, îl puteți încărca aici pentru a actualiza alertele de insolvență.
+          Dacă dețineți un extras oficial BPI din <code>myportal.onrc.ro</code>, îl puteți încărca aici pentru a
+          actualiza alertele de insolvență.
         </p>
         <form id="bpiUploadForm" class="upload-row">
           <input id="bpiFileInput" type="file" accept=".pdf,.csv,.json,.txt" required />
@@ -245,4 +248,5 @@
 
   <script src="/static/app.js"></script>
 </body>
+
 </html>

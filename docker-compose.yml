@@ -22,6 +22,7 @@ services:
     environment:
       - DB_SQLITE_FILE=/data/database.sqlite
       - DISABLE_IPV6=true
+      - TZ=Europe/Bucharest
     volumes:
       - ./npm/data:/data
       - ./npm/letsencrypt:/etc/letsencrypt
