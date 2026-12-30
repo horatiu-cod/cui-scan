@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("./data")
     http_timeout: float = 20.0
-    bilant_start_year: int = 2014
+    bilant_start_year: int = 2020
     host: str = "127.0.0.1"
     port: int = 8000
 
@@ -21,6 +21,17 @@ class Settings(BaseSettings):
     anaf_bilant_url: str = "https://webservicesp.anaf.ro/bilant"
     just_soap_url: str = "http://portalquery.just.ro/Query.asmx"
     data_gov_ckan_url: str = "https://data.gov.ro/api/3/action"
+
+    # Autentificare HTTP Basic (activa doar cand ambele valori sunt setate)
+    auth_username: str | None = None
+    auth_password: str | None = None
+
+    # Limitare rata de cereri (sliding window per IP)
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 1
+    rate_limit_scan_requests: int = 1
+    rate_limit_window_seconds: int = 60
+    trust_proxy_headers: bool = True
 
     @property
     def db_path(self) -> Path:

@@ -11,8 +11,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from cui_scan.clients.onrc import OnrcStore, download_and_sync_onrc, parse_bpi_upload
+from cui_scan.config import settings
 from cui_scan.models import CompanyReport, OnrcSyncStatus
 from cui_scan.services.scanner import CompanyScanner
+from cui_scan.web.security import BasicAuthMiddleware, RateLimitMiddleware
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -69,11 +71,46 @@ def create_app(
     *,
     scanner: CompanyScanner | None = None,
     onrc_store: OnrcStore | None = None,
+    auth_username: str | None = None,
+    auth_password: str | None = None,
+    rate_limit_enabled: bool | None = None,
+    rate_limit_requests: int | None = None,
+    rate_limit_scan_requests: int | None = None,
+    rate_limit_window_seconds: int | None = None,
+    trust_proxy_headers: bool | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="CUI-Scan — Inteligență Corporativă România",
         version="0.1.0",
         description="Agregator date ANAF v9, ANAF Bilant + Altman Z', ONRC/RECOM, BPI si ECRIS portal.just.ro",
+    )
+
+    # Ordinea adaugarii conteaza in Starlette (LIFO):
+    # RateLimitMiddleware se adauga ultimul ca sa ruleze primul (protectie si la brute-force auth).
+    effective_user = settings.auth_username if auth_username is None else auth_username
+    effective_pass = settings.auth_password if auth_password is None else auth_password
+    app.add_middleware(
+        BasicAuthMiddleware,
+        username=effective_user,
+        password=effective_pass,
+    )
+    app.add_middleware(
+        RateLimitMiddleware,
+        enabled=settings.rate_limit_enabled if rate_limit_enabled is None else rate_limit_enabled,
+        max_requests=settings.rate_limit_requests if rate_limit_requests is None else rate_limit_requests,
+        max_scan_requests=(
+            settings.rate_limit_scan_requests
+            if rate_limit_scan_requests is None
+            else rate_limit_scan_requests
+        ),
+        window_seconds=(
+            settings.rate_limit_window_seconds
+            if rate_limit_window_seconds is None
+            else rate_limit_window_seconds
+        ),
+        trust_proxy_headers=(
+            settings.trust_proxy_headers if trust_proxy_headers is None else trust_proxy_headers
+        ),
     )
 
     store = onrc_store or (scanner.onrc if scanner else OnrcStore())

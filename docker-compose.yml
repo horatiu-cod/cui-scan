@@ -4,6 +4,19 @@ services:
     image: horatz/cui-scan:latest
     container_name: cui-scan
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      CUI_SCAN_AUTH_USERNAME: admin
+      CUI_SCAN_AUTH_PASSWORD: schimba-parola
+      CUI_SCAN_RATE_LIMIT_SCAN_REQUESTS: 1
+      TZ: Europe/Bucharest
+      PUID: 999
+      PGID: 999
+    volumes:
+      - ./data:/app/data
     # Expose the internal FastAPI port only to the internal network; NPM will route to it
     expose:
       - "8000"
@@ -20,9 +33,11 @@ services:
       - "443:443" # HTTPS (TLS termination)
       - "127.0.0.1:81:81" # UI accessed only via SSH Tunnel
     environment:
-      - DB_SQLITE_FILE=/data/database.sqlite
-      - DISABLE_IPV6=true
-      - TZ=Europe/Bucharest
+      DB_SQLITE_FILE: /data/database.sqlite
+      DISABLE_IPV6: true
+      PUID: 999
+      PGID: 999
+      TZ: Europe/Bucharest
     volumes:
       - ./npm/data:/data
       - ./npm/letsencrypt:/etc/letsencrypt

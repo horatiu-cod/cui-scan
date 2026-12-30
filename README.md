@@ -54,7 +54,7 @@ The project can be containerised and served behind **Nginx Proxy Manager (NPM)**
 docker compose pull
 
 # Or build locally from Dockerfile (multi-stage uv build, non-root user)
-docker build -t horatz/cui-scan:latest .
+docker build -t <your_repo_name>/cui-scan:latest .
 ```
 
 ### 2. Start the stack
@@ -84,11 +84,38 @@ Keep that window open and browse to http://localhost:8181. NPM shows Welcome! an
 ```powershell
 docker compose down --remove-orphans   # stop containers and remove the proxy network
 # To also delete persisted certificates:
-# docker compose down --remove-orphans --volumes
+docker compose down --remove-orphans --volumes
 ```
 
 ### 6. CI/CD (Docker Hub)
 The repository includes a GitHub Actions workflow at `.github/workflows/docker-publish.yml` that builds and pushes `[dockerhub_username]/cui-scan` to Docker Hub on pushes to `main`, `v*` tags, or manual dispatch. Configure the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` repository secrets in GitHub to enable it.
+
+### 7. Securitate (Basic Auth & Rate Limiting)
+Aplicația include middleware integrat pentru **HTTP Basic Auth** și **limitare a ratei de cereri (rate limiting)** pe bază de sliding window per IP (pentru prevenirea scraping-ului și a atacurilor brute-force):
+
+- **Basic Auth** este activ automat doar când ambele variabile (`CUI_SCAN_AUTH_USERNAME` și `CUI_SCAN_AUTH_PASSWORD`) sunt setate.
+- **Rate Limiting** folosește o cotă generală și una mai strictă pentru `/api/scan/*`, respectă headerele `X-Forwarded-For` / `X-Real-IP` din spatele Nginx Proxy Manager și răspunde cu `429 Too Many Requests` + `Retry-After`.
+- Endpoint-ul `/api/health` este exceptat de la autentificare și rate limiting (iar `/static/*` de la rate limiting).
+
+| Variabilă de mediu | Valoare implicită | Descriere |
+|--------------------|-------------------|-----------|
+| `CUI_SCAN_AUTH_USERNAME` | *(nesetat)* | Utilizator pentru HTTP Basic Auth |
+| `CUI_SCAN_AUTH_PASSWORD` | *(nesetat)* | Parolă pentru HTTP Basic Auth |
+| `CUI_SCAN_RATE_LIMIT_ENABLED` | `true` | Activează/dezactivează rate limiting |
+| `CUI_SCAN_RATE_LIMIT_REQUESTS` | `60` | Cereri generale permise per fereastră / IP |
+| `CUI_SCAN_RATE_LIMIT_SCAN_REQUESTS` | `15` | Cereri `/api/scan/*` permise per fereastră / IP |
+| `CUI_SCAN_RATE_LIMIT_WINDOW_SECONDS` | `60` | Durata ferestrei de limitare (secunde) |
+| `CUI_SCAN_TRUST_PROXY_HEADERS` | `true` | Folosește `X-Forwarded-For` / `X-Real-IP` pentru IP-ul clientului |
+
+Exemplu de activare în `docker-compose.yml`:
+```yaml
+services:
+  cui-scan:
+    environment:
+      - CUI_SCAN_AUTH_USERNAME=admin
+      - CUI_SCAN_AUTH_PASSWORD=schimba-parola
+      - CUI_SCAN_RATE_LIMIT_SCAN_REQUESTS=15
+```
 ---
 *The Docker and NPM files (`Dockerfile`, `docker-compose.yml`) are now part of the repository.*
 
